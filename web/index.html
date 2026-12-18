@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file:; connect-src 'none'; style-src 'self' file: 'unsafe-inline'">
+<title>NEO α</title><link rel="stylesheet" href="style.css"></head>
+<body><main>
+<header><strong>NEO <b>α</b></strong><button id="settings" aria-label="設定"><svg viewBox="0 0 24 24" width="23" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2.6"/><circle cx="15" cy="17" r="2.6"/></svg></button></header>
+<section id="home">
+<div class="hero"><img src="flame.png" alt=""><div id="title"></div><div><strong id="num">0</strong> 日連続</div>
+<div id="line"></div><p id="next"></p><small id="best"></small></div>
+<article><nav><button id="prev" aria-label="前月">‹</button><strong id="month"></strong><button id="forward" aria-label="翌月">›</button></nav>
+<div id="grid"></div><footer><span id="count"></span><strong id="rate"></strong></footer></article>
+<button class="primary" id="today">今日の記録</button>
+</section>
+<section id="prefs" hidden><h2 id="intro">設定</h2>
+<p>今日も己に勝ったか？</p>オナ禁できた日は「はい」、できなかった日は「いいえ」。未回答の日はカレンダーからいつでも記録できます。
+<label>毎日の通知<input id="enabled" type="checkbox"></label>
+<label>通知時刻<input type="time" id="time" required></label>
+<p id="permission"></p><button id="system">端末の通知設定を開く</button>
+<p>記録はこの端末内だけに保存されます。通知には具体的な行為を表示しません。</p>
+<small>称号と一言はジョークです。</small>
+<button class="primary" id="save">保存する</button><button id="back">戻る</button></section>
+<dialog id="edit"><h3 id="date"></h3><p id="state"></p><button class="primary" id="yes">はい</button><button id="no">いいえ</button><button id="clear">未回答に戻す</button><button id="cancel">閉じる</button></dialog>
+<p role="alert" id="error"></p>
+</main><script src="core.js"></script><script src="app.js"></script></body></html>
