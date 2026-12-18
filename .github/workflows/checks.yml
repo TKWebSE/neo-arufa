@@ -1,0 +1,17 @@
+name: Neo Alpha checks
+on: [pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - run: xcodebuild -project NeoAlpha.xcodeproj -target NeoAlpha -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build

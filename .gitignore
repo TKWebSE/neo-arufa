@@ -1,0 +1,5 @@
+android/build/
+*.keystore
+*.xcodeproj/
+.DS_Store
+node_modules/
