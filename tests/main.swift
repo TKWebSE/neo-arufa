@@ -16,10 +16,11 @@ for start in ["2026-12-31","2028-02-29","2027-02-01"] {
             for i in 0...400 {
                 let date = cal.date(byAdding: .day, value: i, to: now)!
                 let parts = cal.dateComponents([.year,.month,.day], from: date)
+                let fire = cal.date(bySettingHour: 22, minute: 0, second: 0, of: date)!
                 let count = slots.filter {
-                    $0.match.day == parts.day && ($0.repeats || ($0.match.month == parts.month && $0.match.year == parts.year))
+                    fire > now && $0.match.hour == 22 && $0.match.minute == 0 && $0.match.day == parts.day && ($0.repeats || ($0.match.month == parts.month && $0.match.year == parts.year))
                 }.count
-                precondition(count == (i == 0 && (answered || hour > 22) ? 0 : 1))
+                precondition(count == (i == 0 && (answered || hour > 22) ? 0 : 1), "start=\(start) hour=\(hour) answered=\(answered) day=\(i) count=\(count)")
             }
         }
     }
