@@ -11,7 +11,22 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
     var ready = false
     var pendingDay: String?
 
-    var records: [String: Bool] { db.dictionary(forKey: "log") as? [String: Bool] ?? [:] }
+    var records: [String: Bool] = [:]
+    var loadFailed = false
+    var generation = 0
+    var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("answers.json")
+    }
+    func readRecords() {
+        do {
+            if FileManager.default.fileExists(atPath: file.path) {
+                records = try JSONDecoder().decode([String:Bool].self, from: Data(contentsOf: file))
+            } else {
+                records = db.dictionary(forKey: "log") as? [String:Bool] ?? [:]
+            }
+            loadFailed = false
+        } catch { loadFailed = true }
+    }
     var enabled: Bool { db.bool(forKey: "enabled") }
     var time: String { db.string(forKey: "time") ?? "22:00" }
     var calendar: Calendar { Calendar(identifier: .gregorian) }
@@ -22,6 +37,7 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
     }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        readRecords()
         center.delegate = self
         let actions = [UNNotificationAction(identifier: "yes", title: "はい", options: []),
                        UNNotificationAction(identifier: "no", title: "いいえ", options: [])]
@@ -42,11 +58,22 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
     func applicationSignificantTimeChange(_ application: UIApplication) { refresh() }
 
     func save(_ day: String, _ value: Bool?, notification: Bool = false) {
+        if loadFailed { readRecords() }
+        guard !loadFailed else { return }
         var log = records
         guard day <= key(Date()), !notification || log[day] == nil else { return }
         log[day] = value
-        db.set(log, forKey: "log")
-        center.removeDeliveredNotifications(withIdentifiers: [day])
+        do {
+            var dir = file.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var options = URLResourceValues()
+            options.isExcludedFromBackup = true
+            try dir.setResourceValues(options)
+            try JSONEncoder().encode(log).write(to: file, options: [.atomic,.completeFileProtectionUntilFirstUserAuthentication])
+            records = log
+            db.removeObject(forKey: "log")
+            center.removeDeliveredNotifications(withIdentifiers: [day,"monthly-" + String(Int(day.suffix(2)) ?? 0)])
+        } catch { db.set(day, forKey: "retry") }
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -77,7 +104,8 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
         center.getNotificationSettings { settings in
             DispatchQueue.main.async {
                 let allowed = settings.authorizationStatus == .authorized
-                self.schedule(allowed, done)
+                if self.loadFailed { self.readRecords() }
+                if self.loadFailed { done() } else { self.schedule(allowed, done) }
                 guard self.ready else { return }
                 var state: [String: Any] = ["time": self.time, "log": self.records, "enabled": self.enabled,
                     "setup": self.db.string(forKey: "time") != nil, "allowed": allowed, "saved": saved]
@@ -87,6 +115,12 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
                     state["error"] = "通知を予約できませんでした。設定をご確認ください。"
                     self.db.removeObject(forKey: "failed")
                 }
+                if self.loadFailed {
+                    state["error"] = "記録を読み込めません。端末のロック解除後に再度お試しください。"
+                } else if let day = self.db.string(forKey: "retry") {
+                    state["error"] = day + " の保存に失敗しました。再入力してください。"
+                    if UIApplication.shared.applicationState == .active { self.db.removeObject(forKey: "retry") }
+                }
                 if let bytes = try? JSONSerialization.data(withJSONObject: state), let json = String(data: bytes, encoding: .utf8) {
                     self.web.evaluateJavaScript("window.receive(" + json + ")")
                 }
@@ -95,43 +129,48 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
     }
 
     func schedule(_ allowed: Bool, _ done: @escaping () -> Void) {
-        center.removeAllPendingNotificationRequests()
-        guard enabled && allowed else {
-            if !enabled { center.removeAllDeliveredNotifications() }
+        generation += 1
+        let version = generation
+        let slots = enabled && allowed ? ReminderPlan.slots(now: Date(), time: time, log: records, calendar: calendar, key: key) : []
+        if !enabled { center.removeAllDeliveredNotifications() }
+        guard let url = Bundle.main.url(forResource: "notifications", withExtension: "json", subdirectory: "web"),
+              let bytes = try? Data(contentsOf: url),
+              let copy = try? JSONDecoder().decode([String:String].self, from: bytes) else {
+            db.set(true, forKey: "failed")
             done()
             return
         }
-        let now = Date()
-        let parts = time.split(separator: ":").compactMap { Int($0) }
-        guard parts.count == 2 else { done(); return }
-        let group = DispatchGroup()
-        let log = records
-        for offset in 0..<60 {
-            guard let date = calendar.date(byAdding: .day, value: offset, to: now),
-                  let when = calendar.date(bySettingHour: parts[0], minute: parts[1], second: 0, of: date),
-                  when > now, log[key(when)] == nil else { continue }
-            let content = UNMutableNotificationContent()
-            content.categoryIdentifier = "daily"
-            content.sound = .default
-            content.title = "NEO α"
-            content.body = "今日も己に勝ったか？"
-            if offset == 0 || (offset == 1 && log[key(now)] != nil) {
-                var n = 0
-                while let prev = calendar.date(byAdding: .day, value: -n-1, to: when), log[key(prev)] == true { n += 1 }
-                content.title += " ｜ 連続" + String(n) + "日"
-                let lines = [29:"覚醒まで、あと一日。",90:"第二の覚醒まで、あと一日。",120:"限界を超えるまで、あと一日。",364:"伝説まで、あと一日。"]
-                content.body = (lines[n] ?? "意志は、力になる。") + "\n" + content.body
-            }
-            var components = calendar.dateComponents([.year,.month,.day,.hour,.minute], from: when)
-            components.calendar = calendar
-            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-            group.enter()
-            center.add(UNNotificationRequest(identifier: key(when), content: content, trigger: trigger)) { error in
-                if error != nil { UserDefaults.standard.set(true, forKey: "failed") }
-                group.leave()
+        center.getPendingNotificationRequests { requests in
+            DispatchQueue.main.async {
+                guard version == self.generation else { done(); return }
+                let old = Dictionary(uniqueKeysWithValues: requests.filter { $0.content.categoryIdentifier == "daily" }.map { ($0.identifier,$0) })
+                let keep = Set(slots.map { $0.id })
+                let stale = old.keys.filter { !keep.contains($0) }
+                if !stale.isEmpty { self.center.removePendingNotificationRequests(withIdentifiers: stale) }
+                let group = DispatchGroup()
+                for slot in slots {
+                    let content = UNMutableNotificationContent()
+                    content.categoryIdentifier = "daily"
+                    content.sound = .default
+                    content.title = "NEO α"
+                    content.body = copy["question"] ?? ""
+                    if let n = slot.streak {
+                        content.title += " ｜ 連続" + String(n) + "日"
+                        content.body = (copy[String(n)] ?? copy["default"] ?? "") + "\n" + content.body
+                    }
+                    if let prior = old[slot.id], let trigger = prior.trigger as? UNCalendarNotificationTrigger,
+                       trigger.dateComponents == slot.match, trigger.repeats == slot.repeats,
+                       prior.content.title == content.title, prior.content.body == content.body { continue }
+                    let trigger = UNCalendarNotificationTrigger(dateMatching: slot.match, repeats: slot.repeats)
+                    group.enter()
+                    self.center.add(UNNotificationRequest(identifier: slot.id, content: content, trigger: trigger)) { error in
+                        if error != nil { UserDefaults.standard.set(true, forKey: "failed") }
+                        group.leave()
+                    }
+                }
+                group.notify(queue: .main, execute: done)
             }
         }
-        group.notify(queue: .main, execute: done)
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
@@ -142,7 +181,8 @@ final class App: UIResponder, UIApplicationDelegate, WKScriptMessageHandler, UNU
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler completion: @escaping () -> Void) {
         DispatchQueue.main.async {
-            let day = response.notification.request.identifier
+            let id = response.notification.request.identifier
+            let day = id.hasPrefix("monthly-") ? self.key(response.notification.date) : id
             switch response.actionIdentifier {
             case "yes", "no": self.save(day, response.actionIdentifier == "yes", notification: true)
             case UNNotificationDefaultActionIdentifier: self.pendingDay = day

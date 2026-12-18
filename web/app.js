@@ -5,7 +5,11 @@ function send(op,extra={}){
  if(window.Android)Android.post(JSON.stringify(message))
  else window.webkit.messageHandlers.neo.postMessage(message)
 }
+let liveMonth=month
 function render(){
+ const current=day().slice(0,7)
+ if(month===liveMonth)month=current
+ liveMonth=current
  const today=day(),log=data.log,s=stats(log,today,month),tier=level(s.current)
  $('num').textContent=s.current
  $('best').textContent='自己最高記録　'+s.best+' 日'
@@ -56,7 +60,7 @@ window.receive=d=>{
  $('permission').textContent=d.allowed?'通知を許可済み':'通知が届かない場合は端末の設定から許可してください。'
  if(first||d.saved)prefs(!d.setup)
  render()
- if(d.open&&d.open<=day()){prefs(false);edit(d.open)}
+ if(d.open&&d.open<=day()){prefs(false);month=d.open.slice(0,7);render();edit(d.open)}
 }
 $('settings').onclick=()=>prefs(true)
 $('back').onclick=()=>prefs(false)
@@ -69,5 +73,7 @@ $('cancel').onclick=()=>$('edit').close()
 for(const [id,value] of Object.entries({yes:true,no:false,clear:null})){
  $(id).onclick=()=>{$('edit').close();send('answer',{date:selected,value})}
 }
-setInterval(()=>{if(data&&!document.hidden)render()},60000)
+function checkDate(){if(data&&!document.hidden)render()}
+document.addEventListener('visibilitychange',checkDate)
+setInterval(checkDate,60000)
 send('load')

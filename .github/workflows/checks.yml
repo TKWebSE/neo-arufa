@@ -8,10 +8,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node --test
+      - run: javac -d . android/src/jp/neoalpha/Plan.java tests/PlanTest.java && java -ea jp.neoalpha.PlanTest
   ios:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
+      - run: swiftc ios/Plan.swift tests/main.swift -o /tmp/plan && /tmp/plan
       - run: brew install xcodegen
       - run: xcodegen generate
       - run: xcodebuild -project NeoAlpha.xcodeproj -target NeoAlpha -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build

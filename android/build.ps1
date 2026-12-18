@@ -11,7 +11,7 @@ $out=New-Item -ItemType Directory -Force "build/$([guid]::NewGuid())"
 Set-Location $out.FullName
 New-Item -ItemType Directory classes | Out-Null
 Invoke-BuildStep "$tools\aapt.exe" package -f -M ../../AndroidManifest.xml -S ../../res -A ../../../web -I $jar -F base.apk -J . -m
-Invoke-BuildStep javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$tools\core-lambda-stubs.jar" -d classes jp/neoalpha/R.java ../../src/jp/neoalpha/Main.java ../../src/jp/neoalpha/Daily.java
+Invoke-BuildStep javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$jar;$tools\core-lambda-stubs.jar" -d classes jp/neoalpha/R.java ../../src/jp/neoalpha/Main.java ../../src/jp/neoalpha/Daily.java ../../src/jp/neoalpha/Plan.java
 Push-Location classes
 Invoke-BuildStep jar cf ../app.jar .
 Pop-Location

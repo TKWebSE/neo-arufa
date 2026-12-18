@@ -47,7 +47,7 @@ public class Main extends Activity implements SharedPreferences.OnSharedPreferen
  void refresh(boolean saved){
   if(!ready)return;
   try{
-   schedule(this);
+   try{schedule(this);}catch(Exception e){db(this).edit().putBoolean("failed",true).apply();}
    SharedPreferences p=db(this);
    JSONObject d=new JSONObject().put("log",log(this)).put("setup",p.contains("time"))
     .put("time",p.getString("time","22:00")).put("enabled",p.getBoolean("enabled",false))
@@ -74,7 +74,14 @@ public class Main extends Activity implements SharedPreferences.OnSharedPreferen
      boolean en=m.getBoolean("enabled");
      String time=m.getString("time");
      java.time.LocalTime.parse(time);
-     if(!db(this).edit().putBoolean("enabled",en).putString("time",time).commit()){error();return;}
+     SharedPreferences p=db(this);
+     boolean before=p.getBoolean("enabled",false);
+     String old=p.getString("time",null);
+     if(!p.edit().putBoolean("enabled",en).putString("time",time).commit()){
+      p.edit().putBoolean("enabled",before).putString("time",old).commit();
+      error();return;
+     }
+     if(en&&!time.equals(old))cancelDay(this,java.time.LocalDate.now().toString());
      if(en&&Build.VERSION.SDK_INT>=33&&!nm(this).areNotificationsEnabled())
       requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},1);
     }
